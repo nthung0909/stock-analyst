@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Stock Analyst</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="container">
+      <h2>📊 Stock Analyst</h2>
+
+      <form id="form">
+        <input type="text" id="stockId" placeholder="ACB" required />
+        <input type="number" id="year" value="2025" placeholder="Finance Year (EX: 2025)" required />
+        <input type="number" id="count" value="6" placeholder="Year Count (EX: 6)" required />
+
+        <button type="submit">Fetch Data</button>
+      </form>
+
+      <div id="loading" class="hidden">Loading...</div>
+      <div id="error" class="error hidden"></div>
+      <button id="copyBtn" class="copy-btn hidden">Copy Table</button>
+      <div id="result"></div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

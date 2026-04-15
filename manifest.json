@@ -1,0 +1,18 @@
+{
+    "manifest_version": 3,
+    "name": "Stock analytis",
+    "description": "Fetch và hiển thị dữ liệu tài chính",
+    "version": "1.0",
+    "icons": {
+      "16": "icon.png",
+      "48": "icon.png",
+      "128": "icon.png"
+    },
+    "action": {
+      "default_popup": "popup.html"
+    },
+    "permissions": [],
+    "host_permissions": [
+      "https://ezsearch.fpts.com.vn/*"
+    ]
+  }
