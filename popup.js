@@ -47,30 +47,6 @@ function getYears(doc) {
   return Array.from(headers).map((el) => el.textContent.trim());
 }
 
-function formatNumber(value) {
-  if (value === null || value === undefined) return "";
-
-  const abs = Math.abs(value);
-  let num;
-
-  if (abs >= 10_000_000) {
-    num = value / 1_000_000_000;
-  } else {
-    num = value;
-  }
-
-  num = Math.round(num * 1000) / 1000;
-  let [integer, decimal] = num?.toString()?.split(".");
-  integer = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-
-  if (decimal) {
-    decimal = decimal.padEnd(3, "0").slice(0, 3);
-    return `${integer},${decimal}`;
-  }
-
-  return integer;
-}
-
 function roundTo3(num) {
   return Math.round(num * 1000) / 1000;
 }
@@ -79,47 +55,57 @@ function addDot(str) {
   return str.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
-function getRowDataFuzzy(doc, keyword, isParseNumber = true) {
+function formatNumberForExcel(value) {
+  if (value === null || value === undefined || value === "") return "";
+  
+  const str = String(value);
+  
+  // Replace dots with commas for Excel Vietnamese format
+  // This converts both decimal separators and percentages
+  // Example: 1.23 -> 1,23 and 1.23% -> 1,23%
+  return str.replace(/\./g, ",");
+}
+
+function getRowDataFuzzy(doc, keywords) {
   const rows = Array.from(doc.querySelectorAll('[id^="t"]'))
     .filter(el => /^t\d+$/.test(el.id));
   if (rows?.length < 2) return null;
 
   for (let table of rows) {
-    const text = table.textContent.trim();
-
-    if (text.includes(keyword)) {
-      const cells = Array.from(table.querySelectorAll("tr > td"));
+    const text = table.querySelector("table tbody tr td")?.innerText;
+    if (text && keywords.some(keyword => text.trim().toUpperCase() === keyword.toUpperCase())) {
+      const cells = Array.from(table.querySelectorAll("tbody > tr > td"));
       cells.shift();
-      if(!isParseNumber) return Array.from(cells).map((el) => el.textContent?.trim() || "");
-      return Array.from(cells).map((el) => parseNumber(el.textContent));
+      return Array.from(cells).map((el) => parseNumber(el.innerText));
     }
   }
   return [];
 }
 
-function extractData(doc) {
+function extractData(doc, isBank) {
   const years = getYears(doc);
   const result = {};
 
-  const netInterestIncome = getRowDataFuzzy(doc, "Thu nhập lãi thuần");
-  const totalAssets = getRowDataFuzzy(doc, "Tổng tài sản");
-  const equity = getRowDataFuzzy(doc, "Nguồn vốn chủ sở hữu");
-  const netProfit = getRowDataFuzzy(doc, "Lợi nhuận sau thuế");
-  const eps = getRowDataFuzzy(doc, "EPS cơ bản");
-  const bvps = getRowDataFuzzy(doc, "Giá trị sổ sách (BVPS)");
+  const netInterestIncome = getRowDataFuzzy(doc, ["Thu nhập lãi thuần"]);
+  const totalAssets = getRowDataFuzzy(doc, ["Tổng tài sản"]);
+  console.log("totalAssets: ", totalAssets);
+  const equity = getRowDataFuzzy(doc, ["Nguồn vốn chủ sở hữu"]);
+  const netProfit = getRowDataFuzzy(doc, ["Lợi nhuận sau thuế"]);
+  const eps = getRowDataFuzzy(doc, ["EPS cơ bản"]);
+  const bvps = getRowDataFuzzy(doc, ["Giá trị sổ sách (BVPS)"]);
 
-  const pe_year = getRowDataFuzzy(doc, "P/E");
-  const pb_year = getRowDataFuzzy(doc, "P/B");
-  const cir = getRowDataFuzzy(doc, "Chi phí hoạt động/ Tổng thu nhập", false);
-  const roa = getRowDataFuzzy(doc, "ROA", false);
-  const roe = getRowDataFuzzy(doc, "ROE", false);
-  const nim = getRowDataFuzzy(doc, "NIM", false);
-  const npl = getRowDataFuzzy(doc, "nợ xấu");
-  const llr = getRowDataFuzzy(doc, "LLCR");
+  const pe_year = getRowDataFuzzy(doc, ["P/E cuối kì", "P/B cuối kỳ"]);
+  const pb_year = getRowDataFuzzy(doc, ["P/B cuối kì", "P/B cuối kỳ"]);
+  const cir = getRowDataFuzzy(doc, ["Chi phí hoạt động/ Tổng thu nhập"]);
+  const roa = getRowDataFuzzy(doc, ["ROA"]);
+  const roe = getRowDataFuzzy(doc, ["ROE"]);
+  const roic = getRowDataFuzzy(doc, ["Tỉ suất lợi nhuận gộp/Doanh thu"]);
+  const nim = getRowDataFuzzy(doc, ["Thu nhập lãi cận biên (NIM)"]);
+  const npl = getRowDataFuzzy(doc, ["Tỷ lệ nợ xấu"]);
+  const llr = getRowDataFuzzy(doc, ["Tỷ lệ bao phủ nợ xấu (LLCR)"]);
 
   years.forEach((year, i) => {
     result[year] = {
-      NII: netInterestIncome[i],
       TotalAssets: totalAssets[i],
       averageTotalAsset: totalAssets[i + 1]
         ? (totalAssets[i] + totalAssets[i + 1]) / 2
@@ -130,60 +116,66 @@ function extractData(doc) {
       BVPS: bvps[i],
       PE_year: pe_year[i],
       PB_year: pb_year[i],
-      CIR: cir[i],
       ROA: roa[i],
       ROE: roe[i],
-      NPL: npl[i],
-      LLR: llr[i],
-      NIM: nim[i],
+      ROIC: roic[i],
     };
+    if (isBank) {
+      result[year].NII = netInterestIncome[i];
+      result[year].CIR = cir[i];
+      result[year].NPL = npl[i];
+      result[year].LLR = llr[i];
+      result[year].NIM = nim[i];
+    }
   });
-
+  
   return result;
 }
 
-function calculateMetrics(data) {
+function calculateMetrics(data, isBank) {
   const result = {};
 
   for (let year in data) {
     const d = data[year];
     result[year] = {
-      NII: formatNumber(d.NII),
-      TotalAssets: formatNumber(d.TotalAssets),
-      Equity: formatNumber(d.Equity),
-      NetProfit: formatNumber(d.NetProfit),
-      EPS: formatNumber(d.EPS),
-      BVPS: formatNumber(d.BVPS),
-      PE_year: formatNumber(d.PE_year),
-      PB_year: formatNumber(d.PB_year),
-      CIR: d.CIR ? `${formatNumber(d.CIR.split("%")[0])}` : "",
-      ROA: d.ROA ? `${formatNumber(d.ROA.split("%")[0])}` : "",
-      ROE: d.ROE ? `${formatNumber(d.ROE.split("%")[0])}` : "",
-      NPL: formatNumber(d.NPL),
-      LLR: formatNumber(d.LLR),
-      NIM: d.NIM ? `${formatNumber(d.NIM.split("%")[0])}` : "",
+      TotalAssets: d.TotalAssets,
+      Equity: d.Equity,
+      NetProfit: d.NetProfit,
+      EPS: d.EPS,
+      BVPS: d.BVPS,
+      PE_year: d.PE_year,
+      PB_year: d.PB_year,
+      ROA: d.ROA,
+      ROE: d.ROE,
     };
 
-    const nim = Number(d.NIM?.split("%")[0]);
-    if (d.averageTotalAsset && nim > 6) {
-      result[year].NIM = `${formatNumber(roundTo3((d.NII * 100) / d.averageTotalAsset))}%`;
+    if (isBank) {
+      result[year].NII = d.NII;
+      result[year].CIR = d.CIR;
+      result[year].NPL = d.NPL;
+      result[year].LLR = d.LLR;
+      result[year].NIM = d.NIM;
+
+      const nim = Number(d.NIM?.split("%")[0]);
+      if (d.averageTotalAsset && nim > 6) {
+        result[year].NIM = `${Number(d.NII) / Number(d.averageTotalAsset)}%`;
+      }
     }
   }
 
   return result;
 }
 
-function runWithHTML(html) {
+function runWithHTML(html, isBank) {
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, "text/html");
 
-  const rawData = extractData(doc);
-  const finalData = calculateMetrics(rawData);
+  const rawData = extractData(doc, isBank);
+  const finalData = calculateMetrics(rawData, isBank);
 
   return finalData;
 }
 
-// ===== FIX DUY NHẤT: getHTML phải return =====
 async function getHTML(
   stockId,
   fy = "2025",
@@ -208,7 +200,6 @@ function renderTable(data, container) {
   const years = Object.keys(data);
   const reverseYears = [];
   for(const y of years) {
-    debugger;
     reverseYears.unshift(y);
   }
 
@@ -234,8 +225,8 @@ function renderTable(data, container) {
 
     reverseYears.forEach((y) => {
       let value = data[y][m];
-      if(value?.includes("NaN") || value?.includes("-")) value = "";
-      html += `<td>${value ?? ""}</td>`;
+      if(value && typeof value === "string" && (value.includes("NaN") || value.includes("-"))) value = "";
+      html += `<td>${formatNumberForExcel(value ?? "")}</td>`;
     });
 
     html += `</tr>`;
@@ -267,6 +258,7 @@ document.getElementById("form").addEventListener("submit", async (e) => {
 
   const year = document.getElementById("year").value;
   const count = document.getElementById("count").value;
+  const isBank = document.getElementById("isBank").checked;
   const resultDiv = document.getElementById("result");
 
   // reset UI
@@ -283,7 +275,7 @@ document.getElementById("form").addEventListener("submit", async (e) => {
       throw new Error("API không trả về dữ liệu hợp lệ");
     }
 
-    const data = runWithHTML(html);
+    const data = runWithHTML(html, isBank);
 
     // ===== CASE 2: PARSE FAIL =====
     if (!data || Object.keys(data).length === 0) {
@@ -299,7 +291,8 @@ document.getElementById("form").addEventListener("submit", async (e) => {
       throw new Error("Dữ liệu trống");
     }
 
-    renderTable(data, resultDiv);
+    debugger;
+    renderTable(data, resultDiv, isBank);
   } catch (err) {
     console.error(err);
 
@@ -310,6 +303,7 @@ document.getElementById("form").addEventListener("submit", async (e) => {
   loading.classList.add("hidden");
 });
 
+// Copy excel
 document.getElementById("copyBtn").addEventListener("click", async (e) => {
   const btn = e.target;
   const table = document.querySelector("table");
